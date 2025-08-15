@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>今彩 539｜抓取開獎＋分布觀察（純 HTML 單檔）</title>
+  <style>
+    :root {
+      --bg: #f8fafc; /* slate-50 */
+      --card: #ffffff;
+      --text: #0f172a; /* slate-900 */
+      --muted: #475569; /* slate-600 */
+      --border: #e2e8f0; /* slate-200 */
+      --accent: #0ea5e9; /* sky-500 */
+      --chip: #111827; /* gray-900 */
+      --warn: #ef4444;
+    }
+    html, body { height: 100%; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, "Noto Sans TC", Arial, "Helvetica Neue", sans-serif; background: linear-gradient(#f8fafc, #fff); color: var(--text); }
+    .container { max-width: 1120px; margin: 0 auto; padding: 16px; }
+    header { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+    h1 { font-size: 24px; margin: 6px 0; }
+    .row { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 900px){ .row { grid-template-columns: 1fr 1fr; } }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.03); }
+    .card h2 { font-size: 16px; margin: 0 0 8px; }
+    .card .content { padding: 16px; }
+    .toolbar { display: flex; align-items: center; gap: 8px; }
+    input[type="text"], input[type="url"] { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; min-width: 220px; font-size: 14px; }
+    button { border: 1px solid var(--border); background: #fff; border-radius: 12px; padding: 10px 12px; font-size: 14px; cursor: pointer; }
+    button.primary { background: var(--text); color: #fff; border-color: var(--text); }
+    button[disabled] { opacity: .6; cursor: not-allowed; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip { background: var(--chip); color: #fff; border-radius: 999px; padding: 6px 10px; font-size: 12px; }
+    .grid { display: grid; gap: 12px; }
+    .quick { border: 1px dashed var(--border); border-radius: 14px; padding: 10px; }
+    .periods { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .periods button { padding: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+    thead th { color: var(--muted); border-top: none; }
+    .pill { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; margin-right: 6px; }
+    .pill.hit { background: #fef3c7; border-color: #fde68a; }
+    .error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px; border-radius: 12px; }
+    .footer { text-align: center; color: var(--muted); font-size: 12px; margin: 12px 0 24px; }
+    #chart { width: 100%; height: 320px; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+    svg { display: block; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>今彩 539｜抓取開獎＋分布觀察（純 HTML）</h1>
+      <div class="toolbar">
+        <span class="muted">若遇跨網域限制（CORS），請設定 Proxy：</span>
+        <input id="proxy" type="url" placeholder="例如：https://你的-worker.workers.dev" />
+        <button id="refetch">重新抓取</button>
+      </div>
+    </header>
+
+    <div id="error" class="error" style="display:none"></div>
+
+    <div class="row">
+      <div class="card">
+        <div class="content">
+          <h2>數字分布（1–39）</h2>
+          <div id="chart"></div>
+          <div class="muted" id="sample-info">樣本數：0 期</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="content">
+          <h2>你的 5 個號碼與命中統計</h2>
+          <div class="grid">
+            <input id="userInput" type="text" placeholder="輸入 5 個號碼（1~39），空白或逗號分隔，例如：3 7 12 25 39" value="1 2 3 4 5" />
+            <div id="userChips" class="chips"></div>
+            <div class="muted">總命中次數（<span id="periodCount">0</span> 期內）：<b id="hitCount">0</b>，平均每期命中數：<b id="avgHit">0</b></div>
+
+            <div class="quick">
+              <div class="muted" style="margin-bottom:6px">快速選擇期數</div>
+              <div class="periods">
+                <button data-period="100">100 期</button>
+                <button data-period="200">200 期</button>
+                <button data-period="500">500 期</button>
+                <button data-period="1000">1000 期</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="content">
+        <h2>近期開獎（最新在前）</h2>
+        <div style="overflow:auto">
+          <table>
+            <thead>
+              <tr><th>#</th><th>號碼</th><th>原始列文字（供檢核）</th></tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">資料來源：pilio.idv.tw｜本頁會在 <b>每日 21:00（台灣時間）</b> 自動重新抓取（必須保持頁面開啟）。</div>
+  </div>
+
+  <script>
+    const BASE_URL = "https://www.pilio.idv.tw/lto539/drawlist/drawlist.asp?orderby=new&indexpage=";
+    let state = {
+      period: 100,
+      draws: [], // [{numbers:[n1..n5], raw: 'row text'}]
+      userNums: [1,2,3,4,5],
+      proxy: ""
+    };
+
+    const el = (id) => document.getElementById(id);
+    const proxyInput = el('proxy');
+    const refetchBtn = el('refetch');
+    const errorBox = el('error');
+    const chartBox = el('chart');
+    const sampleInfo = el('sample-info');
+    const userInput = el('userInput');
+    const userChips = el('userChips');
+    const periodCount = el('periodCount');
+    const hitCount = el('hitCount');
+    const avgHit = el('avgHit');
+    const tableBody = el('tableBody');
+
+    // 解析網頁：從 <tr> 文本抓 1~39 的數字，每 5 個構成一組（去重）
+    function parseDrawsFromHTML(html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const rows = Array.from(doc.querySelectorAll('tr'));
+      const draws = [];
+
+      for (const tr of rows) {
+        const text = (tr.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!text) continue;
+        const nums = text.match(/\b(?:0?[1-9]|[12][0-9]|3[0-9])\b/g);
+        if (!nums) continue;
+        const normalized = nums.map(n => parseInt(n,10)).filter(n => n>=1 && n<=39);
+        if (normalized.length === 5) {
+          draws.push({ numbers: normalized.slice().sort((a,b)=>a-b), raw: text });
+        } else if (normalized.length > 5) {
+          for (let i=0; i+4<normalized.length; i+=1) {
+            const chunk = normalized.slice(i,i+5);
+            const uniq = new Set(chunk);
+            if (uniq.size === 5) draws.push({ numbers: [...chunk].sort((a,b)=>a-b), raw: text });
+          }
+        }
+      }
+      const seen = new Set();
+      const dedup = [];
+      for (const d of draws) {
+        const key = d.numbers.join('-');
+        if (!seen.has(key)) { seen.add(key); dedup.push(d); }
+      }
+      return dedup; // 最新頁在前
+    }
+
+    async function fetchPage(index, proxy) {
+      const url = BASE_URL + index;
+      const finalUrl = proxy ? `${proxy}/?url=${encodeURIComponent(url)}` : url;
+      const res = await fetch(finalUrl, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const html = await res.text();
+      return parseDrawsFromHTML(html);
+    }
+
+    async function fetchLatestDraws(targetCount, proxy, maxPages=40) {
+      const all = [];
+      let page = 1;
+      while (all.length < targetCount && page <= maxPages) {
+        try {
+          const list = await fetchPage(page, proxy);
+          all.push(...list);
+        } catch (e) {
+          console.warn('fetch page failed', page, e);
+        }
+        page += 1;
+      }
+      const uniq = [];
+      const seen = new Set();
+      for (const d of all) {
+        const key = d.numbers.join('-');
+        if (!seen.has(key)) { seen.add(key); uniq.push(d); }
+        if (uniq.length >= targetCount) break;
+      }
+      return uniq;
+    }
+
+    function numberFreq(draws) {
+      const freq = Array.from({length:39}, (_,i)=>({num:i+1, count:0}));
+      for (const d of draws) for (const n of d.numbers) freq[n-1].count += 1;
+      return freq;
+    }
+
+    function cleanFive(input) {
+      const parts = (input||'').split(/[^0-9]+/).filter(Boolean).map(s=>parseInt(s,10));
+      const filt = parts.filter(n=>n>=1 && n<=39);
+      const uniq = Array.from(new Set(filt)).slice(0,5);
+      return uniq;
+    }
+
+    function renderChips(nums) {
+      userChips.innerHTML = '';
+      nums.forEach(n => {
+        const span = document.createElement('span');
+        span.className = 'chip';
+        span.textContent = n;
+        userChips.appendChild(span);
+      });
+    }
+
+    function renderChart(freq) {
+      const width = chartBox.clientWidth || 600;
+      const height = 320;
+      const pad = { l: 28, r: 8, t: 12, b: 28 };
+      const innerW = width - pad.l - pad.r;
+      const innerH = height - pad.t - pad.b;
+      const max = Math.max(1, ...freq.map(f=>f.count));
+      const barW = innerW / 39 * 0.8;
+      const gap = innerW / 39 * 0.2;
+
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('width', width);
+      svg.setAttribute('height', height);
+
+      // y 軸刻度（0, max）
+      const y0 = pad.t + innerH;
+      const yScale = (v)=> pad.t + innerH - (v/max)*innerH;
+
+      // grid lines
+      [0, max].concat(max>4?[Math.round(max/2)]:[]).forEach(v=>{
+        const y = yScale(v);
+        const line = document.createElementNS(svg.namespaceURI, 'line');
+        line.setAttribute('x1', pad.l);
+        line.setAttribute('x2', pad.l + innerW);
+        line.setAttribute('y1', y);
+        line.setAttribute('y2', y);
+        line.setAttribute('stroke', '#e5e7eb');
+        line.setAttribute('stroke-dasharray', '3 3');
+        svg.appendChild(line);
+        const tx = document.createElementNS(svg.namespaceURI, 'text');
+        tx.setAttribute('x', 4);
+        tx.setAttribute('y', y+4);
+        tx.setAttribute('font-size', '10');
+        tx.setAttribute('fill', '#64748b');
+        tx.textContent = v;
+        svg.appendChild(tx);
+      });
+
+      // bars
+      freq.forEach((f, idx) => {
+        const x = pad.l + idx * (barW + gap);
+        const h = innerH * (f.count / max);
+        const y = pad.t + innerH - h;
+        const rect = document.createElementNS(svg.namespaceURI, 'rect');
+        rect.setAttribute('x', x);
+        rect.setAttribute('y', y);
+        rect.setAttribute('width', barW);
+        rect.setAttribute('height', h);
+        rect.setAttribute('rx', 4);
+        rect.setAttribute('fill', '#0ea5e9');
+        svg.appendChild(rect);
+        const tx = document.createElementNS(svg.namespaceURI, 'text');
+        tx.setAttribute('x', x + barW/2);
+        tx.setAttribute('y', y0 + 12);
+        tx.setAttribute('text-anchor', 'middle');
+        tx.setAttribute('font-size', '10');
+        tx.setAttribute('fill', '#475569');
+        tx.textContent = String(f.num);
+        svg.appendChild(tx);
+      });
+
+      chartBox.innerHTML = '';
+      chartBox.appendChild(svg);
+    }
+
+    function renderTable(draws, userNums) {
+      tableBody.innerHTML = '';
+      draws.forEach((d, i) => {
+        const tr = document.createElement('tr');
+        const tdIdx = document.createElement('td'); tdIdx.textContent = String(i+1);
+        const tdNums = document.createElement('td');
+        d.numbers.forEach(n => {
+          const span = document.createElement('span');
+          span.className = 'pill' + (userNums.includes(n) ? ' hit' : '');
+          span.textContent = String(n).padStart(2,'0');
+          tdNums.appendChild(span);
+        });
+        const tdRaw = document.createElement('td'); tdRaw.textContent = d.raw.slice(0,120) + (d.raw.length>120?'…':'');
+        tr.appendChild(tdIdx); tr.appendChild(tdNums); tr.appendChild(tdRaw);
+        tableBody.appendChild(tr);
+      });
+    }
+
+    function updateUserStats() {
+      const set = new Set(state.userNums);
+      let hits = 0;
+      state.draws.forEach(d => d.numbers.forEach(n => { if (set.has(n)) hits += 1; }));
+      hitCount.textContent = String(hits);
+      periodCount.textContent = String(state.draws.length);
+      avgHit.textContent = state.draws.length ? (hits / state.draws.length).toFixed(3) : '0';
+    }
+
+    function setError(msg) {
+      if (!msg) { errorBox.style.display = 'none'; errorBox.textContent=''; return; }
+      errorBox.style.display = 'block';
+      errorBox.textContent = msg;
+    }
+
+    async function doFetch() {
+      try {
+        setError('');
+        refetchBtn.disabled = true; refetchBtn.textContent = '抓取中…';
+        const data = await fetchLatestDraws(state.period, state.proxy);
+        state.draws = data;
+        const freq = numberFreq(state.draws);
+        renderChart(freq);
+        sampleInfo.textContent = `樣本數：${state.draws.length} 期`;
+        renderTable(state.draws, state.userNums);
+        updateUserStats();
+      } catch (e) {
+        setError('抓取失敗：' + (e && e.message ? e.message : e));
+      } finally {
+        refetchBtn.disabled = false; refetchBtn.textContent = '重新抓取';
+      }
+    }
+
+    // 21:00 台北時間自動觸發抓取（需頁面持續開啟）
+    function scheduleDaily21() {
+      function getMsToNext21TPE() {
+        const now = new Date();
+        // 以 +08:00 為台北時間
+        const tpeOffsetMin = -480; // UTC+8 -> -480 for getTimezoneOffset convention
+        const localNow = new Date(now.getTime() - (now.getTimezoneOffset() - tpeOffsetMin) * 60000);
+        const target = new Date(localNow);
+        target.setHours(21,0,0,0);
+        if (localNow.getTime() >= target.getTime()) target.setDate(target.getDate()+1);
+        return target.getTime() - localNow.getTime();
+      }
+      function loop(){
+        const ms = Math.max(1000, getMsToNext21TPE());
+        setTimeout(async ()=>{ await doFetch(); loop(); }, ms);
+      }
+      loop();
+    }
+
+    // 綁定 UI
+    proxyInput.addEventListener('change', () => { state.proxy = proxyInput.value.trim(); });
+    refetchBtn.addEventListener('click', () => doFetch());
+
+    document.querySelectorAll('.periods button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = parseInt(btn.getAttribute('data-period'), 10);
+        if (!isNaN(p)) { state.period = p; doFetch(); }
+      });
+    });
+
+    userInput.addEventListener('input', () => {
+      const nums = cleanFive(userInput.value);
+      if (nums.length === 5) {
+        state.userNums = nums;
+        renderChips(nums);
+        renderTable(state.draws, state.userNums);
+        updateUserStats();
+      }
+    });
+
+    // 初始渲染
+    renderChips(state.userNums);
+    doFetch();
+    scheduleDaily21();
+
+    // 視窗縮放時重畫圖表（避免寬度改變變形）
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      if (resizeTimer) cancelAnimationFrame(resizeTimer);
+      resizeTimer = requestAnimationFrame(()=>{
+        renderChart(numberFreq(state.draws));
+      });
+    });
+  </script>
+</body>
+</html>
